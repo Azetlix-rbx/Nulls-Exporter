@@ -1,0 +1,38 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project
+        run: |
+          mkdir -p src
+          unzip -o "NullsExporter.zip" -d src
+          S=$(find src -name settings.gradle.kts | head -n 1)
+          test -n "$S"
+          echo "PROJECT_DIR=$(dirname "$S")" >> $GITHUB_ENV
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - run: gradle assembleDebug
+        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Find APK
+        run: |
+          APK=$(find . -name "*.apk" | head -n 1)
+          echo "Found: $APK"
+          test -n "$APK"
+          echo "APK=$APK" >> $GITHUB_ENV
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "$APK" --title "Nulls Exporter" --notes "Сборка ${{ github.run_number }}"
